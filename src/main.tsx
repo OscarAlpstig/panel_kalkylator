@@ -160,12 +160,13 @@ function Metric({ label, value, suffix }: {
     value: string;
     suffix: string;
 }) { return <div className="card metric"><span>{label}</span><div>{value}<small>{suffix}</small></div></div>; }
-function Dim({ x1, x2, y, label }: {
+function Dim({ x1, x2, y, label, labelX = (x1 + x2) / 2 }: {
     x1: number;
     x2: number;
     y: number;
     label: string;
-}) { return <g className="dimension"><path d={`M${x1},${y - 5}v10 M${x1},${y}H${x2} M${x2},${y - 5}v10`}/><text x={(x1 + x2) / 2} y={y - 9} textAnchor="middle">{label}</text></g>; }
+    labelX?: number;
+}) { return <g className="dimension"><path d={`M${x1},${y - 5}v10 M${x1},${y}H${x2} M${x2},${y - 5}v10`}/><text x={labelX} y={y - 9} textAnchor="middle">{label}</text></g>; }
 function Wall({ layout: r, selected, onSelect, zoom, dimensions, references=[] }: {
     references?: AlignmentReference[];
     layout: Layout;
@@ -196,9 +197,17 @@ function Section({ layout: r, dimensions }: {
     layout: Layout;
     dimensions: boolean;
 }) {
-    const bottoms = r.boards.filter(b => b.kind === 'bottom').slice(0, 3);
+    const allBottoms = r.boards.filter(b => b.kind === 'bottom');
+    const bottoms = allBottoms.slice(0, 3);
+    const corners = r.boards.filter(b => b.kind === 'corner');
     const lids = r.boards.filter(b => b.kind === 'lid').slice(0, 2);
-    const end = Math.max(...bottoms.map(b => b.end), ...lids.map(b => b.end));
+    const end = allBottoms.length <= 3 ? r.width : Math.max(...bottoms.map(b => b.end), ...lids.map(b => b.end));
+    const cornerDimensions = corners.filter(corner => corner.end <= end).map(corner => {
+        const bottom = corner.number === 1 ? allBottoms[0] : allBottoms[allBottoms.length - 1];
+        const from = Math.max(corner.start, bottom.start);
+        const to = Math.min(corner.end, bottom.end);
+        return { corner, from, to, overlap: Math.max(0, to - from) };
+    });
     const scale = 640 / Math.max(end, 1), x = (v: number) => 40 + v * scale;
     const first = r.boards.filter(b => b.start < end && b.end > 0);
     const bottomPair = bottoms.length >= 2 ? [bottoms[0], bottoms[1]] : null;
@@ -212,16 +221,29 @@ function Section({ layout: r, dimensions }: {
         <summary>Så möts brädorna <span>SEKTION UPPIFRÅN</span></summary>
         <div className="legend section-legend"><span><i className="bottom"/>Bottenbräda · undre lager</span><span><i className="lid"/>Lockbräda · yttre lager</span><span><i className="corner"/>Knut</span></div>
         <p className="section-hint">Detalj av vänster avslut och de första facken. Dra i sidled på en liten skärm.</p>
-        <div className="section-scroll measured-section"><svg viewBox="0 0 740 340" role="img" aria-label="Måttsatt sektion uppifrån med springa mellan bottenbrädor, avstånd mellan lockbrädor och överlapp">
+        <div className="section-scroll measured-section"><svg viewBox={dimensions && cornerDimensions.length ? "0 0 740 375" : "0 0 740 340"} role="img" aria-label="Måttsatt sektion uppifrån med springa mellan bottenbrädor, avstånd mellan lockbrädor och överlapp. Knutens mått visas när den finns i utsnittet.">
             <text x="40" y="25" className="svg-note">UTSIDA / FASAD</text>
             <path d="M40 203H700" stroke="#b9bcb1"/>
             {first.map(b => <g key={b.id}><rect className={b.kind} x={x(b.start)} y={b.kind === 'bottom' ? 162 : 132} width={Math.max(.5, (Math.min(b.end, end) - b.start) * scale)} height="30"/>{(b.kind === 'bottom' ? bottoms : lids).some(v => v.id === b.id) && <text className={`section-board-label ${b.kind === 'lid' ? 'on-lid' : ''}`} x={x((b.start + Math.min(b.end, end)) / 2)} y={b.kind === 'bottom' ? 182 : 152} textAnchor="middle">{names[b.kind]} {b.number}</text>}</g>)}
             {dimensions && <>
+                {cornerDimensions.map(({ corner, from, to, overlap }) => {
+                    const y = corner.number === 1 ? 101 : 122;
+                    const overlapY = 341;
+                    return <g key={corner.id} className="section-overlap">
+                        {extension(corner.start, corner.end, 130, y)}
+                        <Dim x1={x(corner.start)} x2={x(corner.end)} y={y} label={`Knut ${fmt(corner.end - corner.start)} mm`}/>
+                        {overlap > 0 && <>
+                            <rect x={x(from)} y="132" width={x(to) - x(from)} height="60"/>
+                            {extension(from, to, 196, overlapY)}
+                            <Dim x1={x(from)} x2={x(to)} y={overlapY} labelX={Math.max(82, Math.min(658, x((from + to) / 2)))} label={`Knutöverlapp ${fmt(overlap)} mm`}/>
+                        </>}
+                    </g>;
+                })}
                 {lidPair && <>{extension(lidPair[0].end, lidPair[1].start, 128, 65)}<Dim x1={x(lidPair[0].end)} x2={x(lidPair[1].start)} y={65} label={`Mellan lock ${fmt(lidPair[1].start - lidPair[0].end)} mm`}/></>}
                 {bottomPair && <>{extension(bottomPair[0].end, bottomPair[1].start, 196, 242)}<Dim x1={x(bottomPair[0].end)} x2={x(bottomPair[1].start)} y={242} label={`Springa botten ${fmt(bottomPair[1].start - bottomPair[0].end)} mm`}/></>}
                 {overlapStart !== null && overlapEnd !== null && <g className="section-overlap"><rect x={x(overlapStart)} y="132" width={x(overlapEnd) - x(overlapStart)} height="60"/>{extension(overlapStart, overlapEnd, 196, 310)}<Dim x1={x(overlapStart)} x2={x(overlapEnd)} y={310} label={`Överlapp ${fmt(overlapEnd - overlapStart)} mm / sida`}/></g>}
             </>}
-            <text x="40" y="330" className="svg-note">x = 0</text>
+            <text x="40" y={dimensions && cornerDimensions.length ? 366 : 330} className="svg-note">x = 0</text>
         </svg></div>
         <p>Springan mäts mellan bottenbrädornas kanter. Avståndet mellan lock mäts mellan lockbrädornas kanter och motsvarar den synliga bottenbredden i ett vanligt innerfack. Överlappet visar hur långt locket täcker bottenbrädan på en sida.</p>
         {(!bottomPair || !lidPair) && <p>{!bottomPair ? 'Ingen springa mellan bottenbrädor: sträckan har bara en bottenbräda. ' : ''}{!lidPair ? 'Avstånd mellan lock kräver minst två lockbrädor.' : ''}</p>}
