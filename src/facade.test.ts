@@ -52,8 +52,19 @@ describe('facade openings', () => {
     it('reports impossible alignment instead of changing widths or hole positions', () => {
         const r = calculateFacade(base, 3000, [{ ...window, x: 821 }], 'continuous');
         expect(r.conflicts.join(' ')).toContain('Prova andra');
-        expect(r.pieces).toHaveLength(0);
+        expect(r.pieces.length).toBeGreaterThan(0);
         expect(calculateFacade(base, 3000, [{ ...window, left: 199 }], 'continuous').conflicts.length).toBeGreaterThan(0);
+    });
+    it('shows a clipped preview for the shared 790 mm wall with a 10 mm strip', () => {
+        const opening = { ...window, x: 305, width: 475, left: 145, right: 0 };
+        const r = calculateFacade({ ...base, width: 790, bottom: 120, left: { ...off, enabled: true } }, 3000, [opening], 'continuous');
+        expect(r.conflicts).toEqual([expect.stringContaining('10 mm panel till höger')]);
+        expect(r.pieces.length).toBeGreaterThan(0);
+        expect(r.pieces.every(p => p.end <= 305 + 1e-5 || p.start >= 780 - 1e-5 || p.y >= 2000 - 1e-5 || p.y + p.height <= 800 + 1e-5)).toBe(true);
+    });
+    it('accepts one-sided flashing when the positive projection and opening align', () => {
+        const r = calculateFacade(base, 3000, [{ ...window, right: 0 }], 'continuous');
+        expect(r.conflicts).toEqual([]);
     });
     it('supports several openings on the same grid', () => {
         const r = calculateFacade({ ...base, width: 4945 }, 3000, [window, { ...window, id: 'w2', name: 'Fönster 2', x: 2820 }], 'continuous');

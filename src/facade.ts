@@ -65,8 +65,10 @@ function requirements(o: FacadeOpening, plateOnly = false): Edge[] {
     const result: Edge[] = [];
     if (!plateOnly)
         result.push({ x: o.x, edge: 'end', label: `${o.name}: vänster hålkant` }, { x: o.x + o.width, edge: 'start', label: `${o.name}: höger hålkant` });
-    if (o.flashing)
-        result.push({ x: o.x - o.left, edge: 'end', label: `${o.name}: vänster plåtkant` }, { x: o.x + o.width + o.right, edge: 'start', label: `${o.name}: höger plåtkant` });
+    if (o.flashing && o.left > 0)
+        result.push({ x: o.x - o.left, edge: 'end', label: `${o.name}: vänster plåtkant` });
+    if (o.flashing && o.right > 0)
+        result.push({ x: o.x + o.width + o.right, edge: 'start', label: `${o.name}: höger plåtkant` });
     return result;
 }
 function solve(input: Input, edges: Edge[], forcedPitch?: number): Layout {
@@ -136,8 +138,8 @@ export function calculateFacade(input: Input, height: number, openings: FacadeOp
             throw new GeometryError(`${o.id}.y`, `${o.name}: dörrens underkant ska vara 0 mm.`);
         if (o.x <= 0 || o.x + o.width >= input.width || o.y + o.height > height + EPS || o.y < 0)
             throw new GeometryError(`${o.id}.width`, `${o.name}: hålet måste rymmas inom väggen med panel på båda sidor.`);
-        if (o.flashing && (o.left <= 0 || o.right <= 0 || o.x - o.left < 0 || o.x + o.width + o.right > input.width || o.y + o.height >= height))
-            throw new GeometryError(`${o.id}.left`, `${o.name}: ange positiva plåtutstick inom väggen och lämna väggyta ovanför plåten.`);
+        if (o.flashing && (o.x - o.left < 0 || o.x + o.width + o.right > input.width || o.y + o.height >= height))
+            throw new GeometryError(`${o.id}.left`, `${o.name}: plåten måste rymmas inom väggen och lämna väggyta ovanför plåten.`);
         const leftCorner = input.left.enabled ? input.left.cover : 0, rightCorner = input.right.enabled ? input.width - input.right.cover : input.width;
         if (o.x < leftCorner || o.x + o.width > rightCorner)
             throw new GeometryError('openings', `${o.name}: hålet kolliderar med en knutbräda.`);
@@ -161,17 +163,28 @@ export function calculateFacade(input: Input, height: number, openings: FacadeOp
             result.pieces.push({ ...b, id: `${id}-${b.id}`, start: b.start + x, end: b.end + x, zone: id, y, height: zoneHeight });
     };
     if (mode === 'continuous') {
-        const forced = openings.filter(o => o.flashing).flatMap(o => [o.left, o.right]);
-        if (forced.some(v => Math.abs(v - forced[0]) > EPS)) {
-            result.conflicts.push('Sammanhängande panellinjer kräver samma modul för alla plåtutstick. Vänster och höger utstick måste därför vara lika stora när nästa lock ska linjera. Prova separata delsträckor eller justera utsticken.');
-            return result;
-        }
+        // A zero projection shares the opening edge and does not require another lock.
+        const forced = openings.filter(o => o.flashing).flatMap(o => [o.left, o.right]).filter(projection => projection > 0);
         try {
+            if (forced.some(v => Math.abs(v - forced[0]) > EPS))
+                throw new GeometryError('openings', 'Sammanhängande panellinjer kräver samma modul för plåtutstick större än 0 mm. Prova separata delsträckor eller justera utsticken.');
+            const narrow = openings.find(o => o.x < input.lid - EPS || input.width - (o.x + o.width) < input.lid - EPS);
+            if (narrow) {
+                const leftSide = narrow.x < input.lid - EPS;
+                const space = leftSide ? narrow.x : input.width - (narrow.x + narrow.width);
+                throw new GeometryError('openings', `${narrow.name}: det finns bara ${Number(space.toFixed(4))} mm panel till ${leftSide ? 'vänster' : 'höger'} om hålet. Ett helt lock på ${input.lid} mm får inte plats där.`);
+            }
             addZone(solve(input, openings.flatMap(o => requirements(o)), forced[0]), 0, 0, height);
         }
         catch (e) {
             result.conflicts.push((e as Error).message);
-            return result;
+            try {
+                addZone(calculate(input), 0, 0, height);
+            }
+            catch {
+                // The opening can still be drawn when even the unconstrained panel cannot fit.
+                return result;
+            }
         }
         for (const hole of openings) {
             result.pieces = result.pieces.flatMap(p => cutRect(p, hole));
@@ -197,8 +210,8 @@ export function calculateFacade(input: Input, height: number, openings: FacadeOp
                         continue;
                     const relevant = requirements(o).filter(e => side === 'left' ? e.edge === 'start' : e.edge === 'end');
                     edges.push(...relevant.map(e => ({ ...e, x: e.x - x })));
-                    if (o.flashing) {
-                        const p = side === 'left' ? o.right : o.left;
+                    const p = side === 'left' ? o.right : o.left;
+                    if (o.flashing && p > 0) {
                         if (forced !== undefined && Math.abs(forced - p) > EPS)
                             result.conflicts.push(`Delsträcka vid y=${y}: olika plåtutstick kräver olika moduler i samma panelområde.`);
                         forced = p;
