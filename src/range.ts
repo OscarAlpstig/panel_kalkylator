@@ -18,6 +18,13 @@ export function resolveRange(width:number,openings:OpeningDraft[],startId:string
  if(!Number.isFinite(start.x)||!Number.isFinite(end.x))throw new GeometryError('range','Kontrollera måtten för den valda öppningen eller plåten.');
  if(start.x<0||end.x>width)throw new GeometryError('range','Den valda sträckan ligger utanför väggen. Kontrollera öppningens läge och plåtutstick.');
  if(end.x<=start.x)throw new GeometryError('range','Stoppunkten måste ligga till höger om startpunkten.');
- for(const o of openings){const x=parsePosition(o.x),w=parseMeasure(o.width);if(!Number.isFinite(x)||!Number.isFinite(w)||w<=0)throw new GeometryError('range',`${o.name}: kontrollera vänsterläge och hålbredd.`);if(x<end.x-1e-7&&x+w>start.x+1e-7)throw new GeometryError('range',`Sträckan passerar hålet ${o.name}. Välj kanten före hålet som stopp eller kanten efter hålet som start. Beräkna panelen ovanför och under i helväggsläget.`);}
- return {start,end,width:end.x-start.x};
+ let crossesOpening = false;
+ for (const opening of openings) {
+  const left = parsePosition(opening.x), openingWidth = parseMeasure(opening.width);
+  if (!Number.isFinite(left) || !Number.isFinite(openingWidth) || openingWidth <= 0)
+   throw new GeometryError('range', `${opening.name}: kontrollera vänsterläge och hålbredd.`);
+  if (left < end.x - 1e-7 && left + openingWidth > start.x + 1e-7)
+   crossesOpening = true;
+ }
+ return {start,end,width:end.x-start.x,crossesOpening};
 }
