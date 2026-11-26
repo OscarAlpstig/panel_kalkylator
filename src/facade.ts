@@ -1,4 +1,4 @@
-import { calculate, GeometryError, parseMeasure, parsePosition, type Board, type Input, type Layout } from './geometry';
+import { calculate, cornerOffset, GeometryError, parseMeasure, parsePosition, type Board, type Input, type Layout } from './geometry';
 export type OpeningDraft = {
     id: string;
     name: string;
@@ -72,8 +72,8 @@ function requirements(o: FacadeOpening, plateOnly = false): Edge[] {
     return result;
 }
 function solve(input: Input, edges: Edge[], forcedPitch?: number): Layout {
-    const left = input.left.enabled ? input.left.cover - input.left.overlap : 0;
-    const right = input.right.enabled ? input.right.cover - input.right.overlap : 0;
+    const left = cornerOffset(input.left);
+    const right = cornerOffset(input.right);
     const L = input.width - left - right, B = input.bottom, T = input.lid;
     const k = Number(input.start === 'lid') + Number(input.end === 'lid');
     const constant = B + k / 2 * (T - B);
@@ -140,7 +140,7 @@ export function calculateFacade(input: Input, height: number, openings: FacadeOp
             throw new GeometryError(`${o.id}.width`, `${o.name}: hålet måste rymmas inom väggen med panel på båda sidor.`);
         if (o.flashing && (o.x - o.left < 0 || o.x + o.width + o.right > input.width || o.y + o.height >= height))
             throw new GeometryError(`${o.id}.left`, `${o.name}: plåten måste rymmas inom väggen och lämna väggyta ovanför plåten.`);
-        const leftCorner = input.left.enabled ? input.left.cover : 0, rightCorner = input.right.enabled ? input.width - input.right.cover : input.width;
+        const leftCorner = input.left.enabled ? input.left.cover - (input.left.projection ?? 0) : 0, rightCorner = input.right.enabled ? input.width - input.right.cover + (input.right.projection ?? 0) : input.width;
         if (o.x < leftCorner || o.x + o.width > rightCorner)
             throw new GeometryError('openings', `${o.name}: hålet kolliderar med en knutbräda.`);
     }

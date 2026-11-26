@@ -69,3 +69,15 @@ describe('selectable end boards', () => {
         expect(()=>calculate({...base,width:695,lid:95,start:'lid',end:'lid',count:2})).toThrow();
     });
 });
+
+it('uses the wall edges as references when corner boards project outside them', () => {
+    const layout = calculate({
+        width: 3000, bottom: 145, lid: 95, overlap: 20,
+        left: { enabled: true, cover: 95, overlap: 40, projection: 55 },
+        right: { enabled: true, cover: 95, overlap: 40, projection: 20 },
+    });
+    expect(layout).toMatchObject({ offset: 0, length: 2965 });
+    expect(layout.boards.find(b => b.id === 'corner-1')).toMatchObject({ start: -55, end: 40 });
+    expect(layout.boards.find(b => b.id === 'corner-2')).toMatchObject({ start: 2925, end: 3020 });
+    expect(layout.boards.filter(b => b.kind === 'bottom').at(-1)?.end).toBeCloseTo(2965);
+});

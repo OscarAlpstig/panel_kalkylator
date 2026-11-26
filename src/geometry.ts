@@ -2,6 +2,7 @@ export type Corner = {
     enabled: boolean;
     cover: number;
     overlap: number;
+    projection?: number;
 };
 export type Input = {
     width: number;
@@ -49,6 +50,9 @@ export class GeometryError extends Error {
 }
 // Absolute comparison tolerance in millimetres. Coordinates retain full precision.
 const EPS = 1e-7;
+export function cornerOffset(corner: Corner) {
+    return corner.enabled ? corner.cover - corner.overlap - (corner.projection ?? 0) : 0;
+}
 export function calculate(input: Input): Layout {
     const { width: W, bottom: B, lid: T, overlap: desired } = input;
     for (const [field, value] of Object.entries({ width: W, bottom: B, lid: T, overlap: desired }))
@@ -63,15 +67,18 @@ export function calculate(input: Input): Layout {
     if ((leftLid && input.left.enabled) || (rightLid && input.right.enabled)) throw new GeometryError('width', 'Knutbräda kräver bottenbräda vid samma avslut.');
     const corners = [input.left, input.right].map((c, i) => {
         if (!c.enabled)
-            return { cover: 0, overlap: 0, offset: 0 };
+            return { cover: 0, overlap: 0, offset: 0, projection: 0 };
         if (!Number.isFinite(c.cover) || c.cover <= 0)
             throw new GeometryError(i ? 'rightCover' : 'leftCover', 'Ange positiv knuttäckning.');
         if (!Number.isFinite(c.overlap) || c.overlap < 0 || c.overlap > c.cover || c.overlap > B)
             throw new GeometryError(i ? 'rightOverlap' : 'leftOverlap', 'Överlappet ska rymmas inom knuttäckningen och bottenbrädan.');
-        return { ...c, offset: c.cover - c.overlap };
+        const projection = c.projection ?? 0;
+        if (!Number.isFinite(projection) || projection < 0 || projection > c.cover - c.overlap)
+            throw new GeometryError(i ? 'rightProjection' : 'leftProjection', 'Utsticket måste vara mellan 0 och knutbredden minus överlappet.');
+        return { ...c, projection, offset: cornerOffset(c) };
     });
     const [left, right] = corners, L = W - left.offset - right.offset;
-    if (L <= 0 || left.cover + right.cover > W + EPS)
+    if (L <= 0 || left.cover - left.projection + right.cover - right.projection > W + EPS)
         throw new GeometryError('width', 'Knutbrädorna ryms inte på väggen.');
     if (input.count !== undefined && (!Number.isSafeInteger(input.count) || input.count < 1))
         throw new GeometryError('count', 'Ange ett positivt heltalsantal.');
@@ -110,9 +117,9 @@ export function calculate(input: Input): Layout {
         add('lid', i + 1, lidStart, lidStart + T);
     }
     if (left.cover)
-        add('corner', 1, 0, left.cover);
+        add('corner', 1, -left.projection || 0, left.cover - left.projection);
     if (right.cover)
-        add('corner', 2, W - right.cover, W);
+        add('corner', 2, W - right.cover + right.projection, W + right.projection);
     const lids = boards.filter(b => b.kind === 'lid');
     const knots = boards.filter(b => b.kind === 'corner');
     for (const b of boards.filter(b => b.kind === 'bottom')) {

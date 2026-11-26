@@ -69,7 +69,14 @@ function FacadeDrawing({ scene: s, dimensions, zoom }: {
     dimensions: boolean;
     zoom: number;
 }) {
-    const scale = 760 / s.width, wallHeight = s.height * scale, svgHeight = wallHeight + 180, top = 90, x = (v: number) => 70 + v * scale, y = (v: number) => top + (s.height - v) * scale;
+    let leftEdge = 0, rightEdge = s.width;
+    for (const piece of s.pieces) {
+        if (piece.kind !== 'corner') continue;
+        leftEdge = Math.min(leftEdge, piece.start);
+        rightEdge = Math.max(rightEdge, piece.end);
+    }
+    const scale = 760 / (rightEdge - leftEdge), wallHeight = s.height * scale, svgHeight = wallHeight + 180, top = 90;
+    const x = (v: number) => 70 + (v - leftEdge) * scale, y = (v: number) => top + (s.height - v) * scale;
     const [pan, setPan] = useState(0);
     // Cull horizontally on large walls. The SVG itself remains scrollable.
     const [viewport, setViewport] = useState(1000);
@@ -78,7 +85,7 @@ function FacadeDrawing({ scene: s, dimensions, zoom }: {
  {s.pieces.filter(p => { const left = x(p.start) / 900 * viewport * zoom, right = x(p.end) / 900 * viewport * zoom; return right >= pan - 100 && left <= pan + viewport + 100; }).map(p => <rect key={p.id} className={p.kind} x={x(p.start)} y={y(p.y + p.height)} width={(p.end - p.start) * scale} height={p.height * scale}><title>{p.zone} {p.kind === 'bottom' ? 'Botten' : p.kind === 'lid' ? 'Lock' : 'Knut'} {p.number}: x {f(p.start)}–{f(p.end)}, y {f(p.y)}–{f(p.y + p.height)} mm</title></rect>)}
  {s.zones.length > 1 && s.zones.map(z => <g key={z.id}><rect className="zone-boundary" x={x(z.x)} y={y(z.y + z.height)} width={z.width * scale} height={z.height * scale}/><text className="zone-label" x={x(z.x) + 6} y={y(z.y + z.height) + 18}>{z.id}</text></g>)}
  {s.openings.map(o => <g key={o.id}><rect className={`opening-hole ${o.kind}`} x={x(o.x)} y={y(o.y + o.height)} width={o.width * scale} height={o.height * scale}/>{o.kind === 'window' ? <path d={`M${x(o.x + o.width / 2)} ${y(o.y)}V${y(o.y + o.height)} M${x(o.x)} ${y(o.y + o.height / 2)}H${x(o.x + o.width)}`} className="window-cross"/> : <circle cx={x(o.x + o.width * .85)} cy={y(o.y + o.height * .5)} r="3" fill="#596d6a"/>}<text className="opening-title" x={x(o.x + o.width / 2)} y={y(o.y + o.height * .65)} textAnchor="middle">{o.name}</text>{dimensions && <><text className="opening-dimension" x={x(o.x + o.width / 2)} y={y(o.y + o.height * .65) + 18} textAnchor="middle">{f(o.width)} × {f(o.height)} mm</text><text className="opening-dimension" x={x(o.x + o.width / 2)} y={y(o.y + o.height * .65) + 34} textAnchor="middle">x {f(o.x)} · y {f(o.y)}</text></>}{o.flashing && <><path d={`M${x(o.x - o.left)} ${y(o.y + o.height)}H${x(o.x + o.width + o.right)}`} className="flashing-line"/>{dimensions && <><path d={`M${x(o.x - o.left)} ${y(o.y + o.height) - 25}H${x(o.x)} M${x(o.x + o.width)} ${y(o.y + o.height) - 25}H${x(o.x + o.width + o.right)}`} className="plate-dimension-line"/><text className="plate-dimension" x={x(o.x - o.left / 2)} y={y(o.y + o.height) - 32} textAnchor="middle">{f(o.left)}</text><text className="plate-dimension" x={x(o.x + o.width + o.right / 2)} y={y(o.y + o.height) - 32} textAnchor="middle">{f(o.right)}</text></>}</>}</g>)}
- {dimensions && <><path className="guide-measure" d={`M${x(0)} 55H${x(s.width)} M${x(0)} 50V60 M${x(s.width)} 50V60`}/><text className="facade-dimension" x="450" y="43" textAnchor="middle">VÄGGBREDD {f(s.width)} mm</text><text className="facade-dimension" transform={`translate(32 ${top + wallHeight / 2}) rotate(-90)`} textAnchor="middle">VÄGGHÖJD {f(s.height)} mm</text></>}
+ {dimensions && <><path className="guide-measure" d={`M${x(0)} 55H${x(s.width)} M${x(0)} 50V60 M${x(s.width)} 50V60`}/><text className="facade-dimension" x={x(s.width / 2)} y="43" textAnchor="middle">VÄGGBREDD {f(s.width)} mm</text><text className="facade-dimension" transform={`translate(32 ${top + wallHeight / 2}) rotate(-90)`} textAnchor="middle">VÄGGHÖJD {f(s.height)} mm</text></>}
  <text className="svg-note" x="70" y={top + wallHeight + 27}>x = 0, y = 0 · väggens vänstra nederhörn</text>
  </svg></div>;
 }

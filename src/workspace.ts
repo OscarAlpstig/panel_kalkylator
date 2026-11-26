@@ -5,6 +5,8 @@ export type Form = {
     lid: string;
     overlap: string;
     leftCover: string;
+    leftProjection?: string;
+    rightProjection?: string;
     leftOverlap: string;
     rightCover: string;
     rightOverlap: string;
@@ -21,7 +23,7 @@ export type Form = {
     start: 'bottom' | 'lid';
     end: 'bottom' | 'lid';
 };
-export const initial: Form = { rangeStart:'wall-start',rangeEnd:'wall-end',openingView:'range', wallHeight: '3000', facadeMode: 'continuous', openings: [], start: 'bottom', end: 'bottom', width: '3000', bottom: '145', lid: '95', overlap: '20', leftCover: '95', leftOverlap: '40', rightCover: '95', rightOverlap: '40', count: '16', left: false, right: false, manual: false };
+export const initial: Form = { rangeStart:'wall-start',rangeEnd:'wall-end',openingView:'range', wallHeight: '3000', facadeMode: 'continuous', openings: [], start: 'bottom', end: 'bottom', width: '3000', bottom: '145', lid: '95', overlap: '20', leftProjection: undefined, rightProjection: undefined, leftCover: '95', leftOverlap: '40', rightCover: '95', rightOverlap: '40', count: '16', left: false, right: false, manual: false };
 export const sample: Form = { ...initial, width: '13600', left: true, right: true };
 const KEY = 'panel-kalkylator:v1';
 export type Alternative = {
@@ -37,7 +39,7 @@ export function isForm(value: unknown): value is Form {
     if (!value || typeof value !== 'object')
         return false;
     const f = value as Record<string, unknown>;
-    return Array.isArray(f.openings) && f.openings.every(isOpeningDraft) && ['range','facade'].includes(String(f.openingView)) && ['continuous', 'segments'].includes(String(f.facadeMode)) && ['bottom', 'lid'].includes(String(f.start)) && ['bottom', 'lid'].includes(String(f.end)) && Object.keys(initial).every(k => typeof f[k] === typeof initial[k as keyof Form]);
+    return Array.isArray(f.openings) && f.openings.every(isOpeningDraft) && ['range','facade'].includes(String(f.openingView)) && ['continuous', 'segments'].includes(String(f.facadeMode)) && ['bottom', 'lid'].includes(String(f.start)) && ['bottom', 'lid'].includes(String(f.end)) && Object.keys(initial).every(k => k === 'leftProjection' || k === 'rightProjection' ? f[k] === undefined || typeof f[k] === 'string' : typeof f[k] === typeof initial[k as keyof Form]);
 }
 export function readWorkspace(): Workspace {
     try {
